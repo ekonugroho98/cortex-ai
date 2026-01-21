@@ -9,7 +9,7 @@ from loguru import logger
 import sys
 
 from app.config import settings
-from app.api import health, datasets, tables, query, claude_agent
+from app.api import health, datasets, tables, query, claude_agent, elasticsearch
 from app.middleware.security import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.middleware.auth import AuthMiddleware
 
@@ -61,6 +61,20 @@ async def lifespan(app: FastAPI):
             logger.warning("⚠ Claude Code CLI not found in PATH")
     except Exception as e:
         logger.warning(f"⚠ Claude CLI check failed: {e}")
+
+    # Check Elasticsearch availability
+    if settings.elasticsearch_enabled:
+        try:
+            from app.services.elasticsearch_service import elasticsearch_service
+            es_available = await elasticsearch_service.test_connection()
+            if es_available:
+                logger.info("✓ Elasticsearch connection successful")
+            else:
+                logger.warning("⚠ Elasticsearch connection failed")
+        except Exception as e:
+            logger.warning(f"⚠ Elasticsearch check failed: {e}")
+    else:
+        logger.info("⚠ Elasticsearch integration disabled")
 
     yield
 
@@ -126,6 +140,7 @@ app.include_router(datasets.router, prefix=settings.api_v1_prefix, tags=["Datase
 app.include_router(tables.router, prefix=settings.api_v1_prefix, tags=["Tables"])
 app.include_router(query.router, prefix=settings.api_v1_prefix, tags=["Query"])
 app.include_router(claude_agent.router, prefix=settings.api_v1_prefix, tags=["Claude AI Agent"])
+app.include_router(elasticsearch.router, prefix=f"{settings.api_v1_prefix}/elasticsearch", tags=["Elasticsearch"])
 
 
 # Root endpoint

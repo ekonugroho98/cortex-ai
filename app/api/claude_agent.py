@@ -1,6 +1,7 @@
 """
-Claude AI Agent Endpoints
-Natural language to SQL using Claude Code CLI
+Claude AI Agent Endpoints (Multi-Source)
+Natural language to queries using Claude Code CLI
+Supports BigQuery and Elasticsearch
 """
 from fastapi import APIRouter, HTTPException, status, WebSocket, WebSocketDisconnect, Depends, Request
 from pydantic import BaseModel, Field
@@ -17,6 +18,8 @@ from app.models.bigquery import (
 from app.services.bigquery_service import BigQueryService
 from app.dependencies import get_bigquery_service_async
 from app.services.claude_cli_service import claude_cli_service
+from app.services.data_source_router import data_source_router, DataSourceType
+from app.services.elasticsearch_service import elasticsearch_service
 from app.utils.prompt_validator import validate_user_prompt
 from app.utils.validators import validate_sql_query
 from app.utils.security import (
@@ -26,6 +29,9 @@ from app.utils.security import (
     audit_logger
 )
 
+# Import handlers
+from app.api.elasticsearch_agent import handle_elasticsearch_query as _handle_elasticsearch_query
+
 router = APIRouter(tags=["Claude AI Agent"])
 
 
@@ -34,7 +40,8 @@ class AgentRequest(BaseModel):
     prompt: str = Field(..., description="Natural language prompt")
     project_id: Optional[str] = Field(None, description="GCP Project ID")
     dataset_id: Optional[str] = Field(None, description="Dataset ID to focus on")
-    dry_run: bool = Field(False, description="Generate SQL without executing")
+    data_source: Optional[str] = Field(None, description="Force specific data source (bigquery/elasticsearch)")
+    dry_run: bool = Field(False, description="Generate query without executing")
     timeout: int = Field(300, description="Agent timeout in seconds", ge=10, le=600)
 
 
@@ -55,36 +62,43 @@ async def query_with_agent(
     bq: BigQueryService = Depends(get_bigquery_service_async)
 ) -> AgentResponse:
     """
-    Convert natural language to BigQuery SQL using Claude Code CLI
+    Unified AI Agent for Multi-Source Queries (BigQuery + Elasticsearch)
 
-    This endpoint uses Claude Code CLI as an AI agent to:
-    1. Understand your natural language request
-    2. Generate optimized BigQuery SQL query
-    3. Execute the query (optional)
-    4. Return results
+    This endpoint automatically routes your query to the appropriate data source:
+    - **BigQuery**: For analytics, tables, SQL queries, business metrics
+    - **Elasticsearch**: For logs, errors, text search, recent events
+
+    The agent will:
+    1. Analyze your prompt to detect intent
+    2. Route to appropriate data source (BigQuery or Elasticsearch)
+    3. Generate query using Claude Code CLI
+    4. Execute the query (optional)
+    5. Return results
 
     **Production Security Features:**
     - PII/PHI detection in prompts
     - Prompt validation (30+ dangerous patterns)
-    - SQL validation (SELECT only)
+    - SQL validation for BigQuery (SELECT only)
     - Query cost tracking and limits
     - Data masking for sensitive columns
     - Enhanced audit logging
 
-    Example request:
+    Example requests:
     ```json
-    {
-        "prompt": "Show me top 10 users by revenue in January 2024",
-        "dataset_id": "analytics",
-        "dry_run": false
-    }
+    // BigQuery analytics
+    {"prompt": "Show me top 10 users by revenue", "dataset_id": "analytics"}
+
+    // Elasticsearch logs
+    {"prompt": "Find all errors in the last hour"}
+
+    // Force specific source
+    {"prompt": "Search logs", "data_source": "elasticsearch"}
     ```
 
-    The agent will:
-    - Analyze your request
-    - Query BigQuery schema to understand available tables
-    - Generate the appropriate SQL query
-    - Execute and return results
+    **Data Source Routing:**
+    - Auto-detected based on keywords (logs, errors, tables, analytics, etc.)
+    - Override with `data_source` parameter: "bigquery" or "elasticsearch"
+    - Elasticsearch must be enabled in configuration
     """
     start_time = time.time()
     api_key = req.headers.get("X-API-Key", "unknown")
@@ -92,7 +106,53 @@ async def query_with_agent(
     try:
         logger.info(f"Received agent request: {request.prompt[:100]}...")
 
-        # Step 0: Check for PII/PHI requests
+        # Step 0: Determine data source
+        if request.data_source:
+            # User specified source explicitly
+            data_source = DataSourceType.BIGQUERY if request.data_source.lower() == "bigquery" else DataSourceType.ELASTICSEARCH
+            routing_info = {
+                "source": data_source,
+                "confidence": 1.0,
+                "reasoning": f"User specified data_source: {request.data_source}"
+            }
+            logger.info(f"User specified data source: {data_source}")
+        else:
+            # Auto-detect based on prompt analysis
+            routing_info = data_source_router.analyze_intent(request.prompt)
+            data_source = routing_info["source"]
+            logger.info(f"Auto-detected data source: {data_source} (confidence: {routing_info['confidence']})")
+
+        # Route to appropriate handler
+        if data_source == DataSourceType.ELASTICSEARCH:
+            return await _handle_elasticsearch_query(request, req, routing_info)
+        else:
+            return await _handle_bigquery_query(request, req, bq, routing_info)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Agent request failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error_code": "AGENT_ERROR",
+                "message": "Agent request failed"
+            }
+        )
+
+
+async def _handle_bigquery_query(
+    request: AgentRequest,
+    req: Request,
+    bq: BigQueryService,
+    routing_info: Dict[str, Any]
+) -> AgentResponse:
+    """Handle BigQuery queries"""
+    start_time = time.time()
+    api_key = req.headers.get("X-API-Key", "unknown")
+
+    try:
+        logger.info(f"Routing to BigQuery: {request.prompt[:100]}...")
         logger.info("Checking for PII/PHI in prompt...")
         has_pii, pii_keywords = pii_detector.contains_pii_request(request.prompt)
 
@@ -275,6 +335,7 @@ async def query_with_agent(
             generated_sql=generated_sql,
             execution_result=execution_result,
             agent_metadata={
+                "data_source": "bigquery",
                 "model": "glm-4.7",
                 "method": "claude-code-cli",
                 "workspace": claude_result["workspace"],
@@ -283,7 +344,9 @@ async def query_with_agent(
                 "prompt_validation": "passed",
                 "sql_validation": "passed",
                 "cost_tracking": "enabled" if execution_result else "skipped",
-                "data_masking": "applied" if execution_result else "skipped"
+                "data_masking": "applied" if execution_result else "skipped",
+                "routing_confidence": routing_info["confidence"],
+                "routing_reasoning": routing_info["reasoning"]
             },
             reasoning=claude_result["parsed_content"].get("text")[:500]
         )

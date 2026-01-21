@@ -141,6 +141,48 @@ class Settings(BaseSettings):
         description="Enable detailed audit logging for compliance"
     )
 
+    # Elasticsearch Configuration (Phase 2)
+    elasticsearch_enabled: bool = Field(
+        default=False,
+        description="Enable Elasticsearch integration"
+    )
+    elasticsearch_host: str = Field(
+        default="localhost",
+        description="Elasticsearch host"
+    )
+    elasticsearch_port: int = Field(
+        default=9200,
+        description="Elasticsearch port"
+    )
+    elasticsearch_scheme: str = Field(
+        default="http",
+        description="Elasticsearch connection scheme (http/https)"
+    )
+    elasticsearch_user: str = Field(
+        default="",
+        description="Elasticsearch username"
+    )
+    elasticsearch_password: str = Field(
+        default="",
+        description="Elasticsearch password"
+    )
+    elasticsearch_verify_certs: bool = Field(
+        default=True,
+        description="Verify SSL certificates for Elasticsearch"
+    )
+    elasticsearch_max_retries: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="Maximum connection retries to Elasticsearch"
+    )
+    elasticsearch_timeout: int = Field(
+        default=30,
+        ge=5,
+        le=120,
+        description="Elasticsearch request timeout in seconds"
+    )
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, v):
