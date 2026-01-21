@@ -7,3 +7,34 @@
   4. Baca response dari CLI via stdout
   5. Parse dan extract SQL
   6. Execute ke BigQuery
+
+
+🎯 Use Cases Utama
+
+  For Management:
+
+  - Strategic decision making dari business metrics
+  - Performance monitoring KPIs
+  - Resource planning berbasis data
+
+  For IT Ops:
+
+  - Incident Investigation - Root cause analysis cepat
+  - Performance debugging across systems
+  - Log analysis dari multiple sources
+
+  For Data Teams:
+
+  - Ad-hoc analysis pakai natural language
+  - Schema discovery otomatis
+  - Cross-source joins
+
+  ---
+  🚀 Target Production Ready: Q2 2026
+
+  Jadi project ini bukan sekadar "BigQuery query tool", tapi:
+  - Enterprise-grade intelligence platform
+  - Multi-source investigation engine
+  - AI-powered operations intelligence
+
+  Pretty ambitious project! 💪

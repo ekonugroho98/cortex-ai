@@ -219,32 +219,106 @@ curl -X POST http://localhost:8001/api/v1/query-agent \
   }'
 ```
 
-### 5.4 Elasticsearch Logs Examples
+### 5.4 Elasticsearch Logs Examples ⚠️ **Requires Specific Identifiers**
+
+**IMPORTANT**: Elasticsearch queries MUST include specific identifiers. Generic queries like "find all errors" will be rejected.
+
+**❌ REJECTED - Too Generic:**
 ```bash
-# Recent errors
+# These will be REJECTED with error ES_PROMPT_TOO_GENERIC
+curl -X POST http://localhost:8001/api/v1/query-agent \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Find all errors"}'
+
+curl -X POST http://localhost:8001/api/v1/query-agent \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Show me all logs"}'
+```
+
+**Error Response:**
+```json
+{
+  "detail": {
+    "error_code": "ES_PROMPT_TOO_GENERIC",
+    "message": "Elasticsearch query requires specific identifiers for investigation",
+    "details": {
+      "errors": [
+        "Prompt is too generic for log investigation.",
+        "Please provide specific identifiers such as:",
+        "  - Order ID (e.g., order-id: ABC-123)",
+        "  - Transaction ID (e.g., transaction_id: TXN-456)",
+        "  - User ID (e.g., user_id: 12345)",
+        "  - Time range (e.g., last 1 hour, from 2024-01-21)",
+        "  - Email address",
+        "  - Service name (e.g., service: payment-service)",
+        "  - Error code (e.g., error_code: ERR-500)"
+      ]
+    }
+  }
+}
+```
+
+**✅ ACCEPTED - With Identifiers:**
+```bash
+# WITH Order ID
 curl -X POST http://localhost:8001/api/v1/query-agent \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "Find all errors in the last hour",
+    "prompt": "Find errors for order-id: ABC-12345",
     "dry_run": false
   }'
 
-# Search logs by message
+# WITH User ID + Time range
 curl -X POST http://localhost:8001/api/v1/query-agent \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "Search logs containing connection timeout",
+    "prompt": "Show logs for user_id: 12345 in the last hour",
     "dry_run": false
   }'
 
-# Count by log level
+# WITH Service name + Error code
 curl -X POST http://localhost:8001/api/v1/query-agent \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "Count logs by error level",
+    "prompt": "Search logs with error_code: ERR_TIMEOUT from payment-service",
+    "dry_run": false
+  }'
+
+# WITH Email address
+curl -X POST http://localhost:8001/api/v1/query-agent \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Find errors for email: user@example.com since yesterday",
+    "dry_run": false
+  }'
+
+# WITH Transaction ID
+curl -X POST http://localhost:8001/api/v1/query-agent \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Show logs for transaction_id: TXN-2024-001",
+    "dry_run": false
+  }'
+
+# WITH Time range only (minimum acceptable)
+curl -X POST http://localhost:8001/api/v1/query-agent \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Find errors from payment-service in the last 30 minutes",
     "dry_run": false
   }'
 ```
+
+**Valid Identifiers for Elasticsearch Queries:**
+- **Order/Business IDs**: `order-id: XXX`, `transaction_id: XXX`, `booking_id: XXX`, `invoice_id: XXX`
+- **User IDs**: `user_id: XXX`, `customer_id: XXX`, `uid: XXX`
+- **Contact Info**: `email: user@example.com`, `phone: +62123456789`
+- **Time Ranges**: `last 1 hour`, `from 2024-01-21`, `since yesterday`, `now-1h`
+- **Service Context**: `service: payment-api`, `app: user-service`
+- **Error Codes**: `error_code: ERR-500`, `status: 503`, `http 404`
+- **Technical IDs**: `request_id: abc-123`, `trace_id: xyz-789`, `session_id: sess-001`
+- **Network**: `ip: 192.168.1.1`
+- **API Context**: `path: /api/v1/payments`, `method: POST`
 
 ### 5.5 Dry Run (Generate Query Only)
 ```bash

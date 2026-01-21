@@ -2,7 +2,7 @@
 Elasticsearch Agent Handler
 Handles Elasticsearch-specific query agent logic
 """
-from fastapi import Request
+from fastapi import Request, HTTPException, status
 from loguru import logger
 from typing import Dict, Any
 import time
@@ -10,6 +10,7 @@ import time
 from app.services.elasticsearch_service import elasticsearch_service
 from app.services.claude_cli_service import claude_cli_service
 from app.utils.prompt_validator import validate_user_prompt
+from app.utils.elasticsearch_prompt_validator import validate_elasticsearch_prompt
 from app.api.claude_agent import AgentRequest, AgentResponse
 from app.utils.security import audit_logger
 
@@ -36,7 +37,7 @@ async def handle_elasticsearch_query(
     try:
         logger.info(f"Routing to Elasticsearch: {request.prompt[:100]}...")
 
-        # Validate prompt
+        # Step 1: Validate for security patterns (injection, etc)
         logger.info("Validating prompt for security...")
         is_prompt_valid, prompt_errors = validate_user_prompt(request.prompt)
 
@@ -49,13 +50,34 @@ async def handle_elasticsearch_query(
                 validation_passed=False,
                 execution_time_ms=int((time.time() - start_time) * 1000)
             )
-            from fastapi import HTTPException, status
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={
                     "error_code": "INVALID_PROMPT",
                     "message": "Prompt validation failed - request appears to be unsafe",
                     "details": {"errors": prompt_errors}
+                }
+            )
+
+        # Step 2: Validate Elasticsearch prompt has proper identifiers
+        logger.info("Validating Elasticsearch prompt has specific identifiers...")
+        is_es_valid, es_errors = validate_elasticsearch_prompt(request.prompt)
+
+        if not is_es_valid:
+            logger.warning(f"Elasticsearch prompt lacks identifiers: {request.prompt}")
+            audit_logger.log_ai_agent_request(
+                prompt=request.prompt,
+                api_key=api_key,
+                generated_query="",
+                validation_passed=False,
+                execution_time_ms=int((time.time() - start_time) * 1000)
+            )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error_code": "ES_PROMPT_TOO_GENERIC",
+                    "message": "Elasticsearch query requires specific identifiers for investigation",
+                    "details": {"errors": es_errors}
                 }
             )
 
