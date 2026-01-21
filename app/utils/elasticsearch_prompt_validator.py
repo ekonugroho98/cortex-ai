@@ -17,40 +17,40 @@ class ElasticsearchPromptValidator:
     # Valid identifier patterns for issue investigation
     IDENTIFIER_PATTERNS = {
         'order_id': [
-            r'\border[-_]?id\s*[:=]\s*[A-Z0-9\-]+',  # order-id: XXX or order_id = XXX
-            r'\border[-_]?id\s+[A-Z0-9\-]+',  # order-id XXX
-            r'\border\s+(?:number|#)?[:=]?\s*[A-Z0-9\-]+',  # order #123
+            r'\border[-_]?id\s*[:=]\s*[\w\-]+',  # order-id: XXX or order_id = XXX
+            r'\border[-_]?id\s+[\w\-]+',  # order-id XXX
+            r'\border\s+(?:number|#)?[:=]?\s*[\w\-]+',  # order #123
         ],
         'transaction_id': [
-            r'\btransaction[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\btxn[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\btransaction\s+(?:number|#)?[:=]?\s*[A-Z0-9\-]+',
+            r'\btransaction[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\btxn[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\btransaction\s+(?:number|#)?[:=]?\s*[\w\-]+',
         ],
         'user_id': [
-            r'\buser[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\buid\s*[:=]\s*[A-Z0-9\-]+',
-            r'\bcustomer[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
+            r'\buser[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\buid\s*[:=]\s*[\w\-]+',
+            r'\bcustomer[-_]?id\s*[:=]\s*[\w\-]+',
         ],
         'booking_id': [
-            r'\bbooking[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\breservation[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
+            r'\bbooking[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\breservation[-_]?id\s*[:=]\s*[\w\-]+',
         ],
         'invoice_id': [
-            r'\binvoice[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\binvoice\s+(?:number|#)?[:=]?\s*[A-Z0-9\-]+',
+            r'\binvoice[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\binvoice\s+(?:number|#)?[:=]?\s*[\w\-]+',
         ],
         'payment_id': [
-            r'\bpayment[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\bpayment[-_]?ref\s*[:=]\s*[A-Z0-9\-]+',
+            r'\bpayment[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\bpayment[-_]?ref\s*[:=]\s*[\w\-]+',
         ],
         'session_id': [
-            r'\bsession[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\bsession\s+(?:id|token)?[:=]?\s*[A-Z0-9\-]+',
+            r'\bsession[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\bsession\s+(?:id|token)?[:=]?\s*[\w\-]+',
         ],
         'request_id': [
-            r'\brequest[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\bcorrelation[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
-            r'\btrace[-_]?id\s*[:=]\s*[A-Z0-9\-]+',
+            r'\brequest[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\bcorrelation[-_]?id\s*[:=]\s*[\w\-]+',
+            r'\btrace[-_]?id\s*[:=]\s*[\w\-]+',
         ],
         'email': [
             r'\bemail\s*[:=]\s*[\w\.-]+@[\w\.-]+\.\w+',
@@ -66,10 +66,12 @@ class ElasticsearchPromptValidator:
         ],
         'time_range': [
             r'\blast\s+\d+\s+(?:seconds?|minutes?|hours?|days?)',  # last 5 minutes
+            r'\blast\s+(?:seconds?|minutes?|hours?|days?)',  # last hour, last minute (without number)
             r'\bfrom\s+\w+',  # from [time]
             r'\bsince\s+\w+',  # since [time]
             r'\bbetween\s+.+?\s+and\s+',  # between X and Y
             r'\bpast\s+\d+\s+(?:seconds?|minutes?|hours?|days?)',  # past 1 hour
+            r'\bpast\s+(?:seconds?|minutes?|hours?|days?)',  # past hour (without number)
             r'\btoday\b',
             r'\byesterday\b',
             r'\bnow\s*-\s*\d+[hm]\b',  # now-1h, now-30m
@@ -82,10 +84,10 @@ class ElasticsearchPromptValidator:
             r'\bmicroservice\s*[:=]\s*\w+',
         ],
         'error_code': [
-            r'\berror[-_]?code\s*[:=]\s*[A-Z0-9_\-]+',
+            r'\berror[-_]?code\s*[:=]\s*[\w\-]+',
             r'\bstatus[-_]?code\s*[:=]\s*\d{3}',
             r'\bhttp\s+\d{3}',  # http 500
-            r'\berr\s*[:=]\s*[A-Z0-9_\-]+',
+            r'\berr\s*[:=]\s*[\w\-]+',
         ],
         'url_path': [
             r'/[a-zA-Z0-9_/-]+',  # /api/v1/users
@@ -108,7 +110,7 @@ class ElasticsearchPromptValidator:
         r'\blist\s+all\s+errors?\b',  # "list all errors"
         r'\bget\s+all\s+(logs|errors)\b',  # "get all logs/errors"
         r'\ball\s+(logs|errors?)\b',  # "all logs", "all errors"
-        r'\bshow\s+(logs|errors?)\b',  # "show logs", "show errors" (too generic)
+        r'\bshow\s+(logs|errors?)\s*(?:for\s+all|without|for\s+\w+\s*$)',  # "show logs for all", "show logs without context"
         r'\bdisplay\s+all\s+',  # "display all"
         r'\bwhat\s+are\s+the\s+errors?\b',  # "what are the errors"
         r'\bany\s+errors?\b',  # "any errors"
