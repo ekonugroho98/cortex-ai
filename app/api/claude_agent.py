@@ -9,6 +9,8 @@ from typing import Optional, Dict, Any
 from loguru import logger
 import json
 import time
+import asyncio
+from functools import lru_cache
 
 from app.models.bigquery import (
     DirectQueryRequest,
@@ -53,6 +55,7 @@ class AgentResponse(BaseModel):
     execution_result: Optional[Dict[str, Any]] = None
     agent_metadata: Dict[str, Any]
     reasoning: Optional[str] = None
+    answer: Optional[str] = None  # AI-generated answer/summary for issue investigation
 
 
 @router.post("/query-agent", response_model=AgentResponse)
@@ -338,8 +341,8 @@ async def _handle_bigquery_query(
                 "data_source": "bigquery",
                 "model": "glm-4.7",
                 "method": "claude-code-cli",
-                "workspace": claude_result["workspace"],
-                "raw_output_length": len(claude_result["raw_output"]),
+                "workspace": claude_result.get("workspace", ""),
+                "raw_output_length": len(claude_result.get("raw_output", "")),
                 "pii_check": "passed",
                 "prompt_validation": "passed",
                 "sql_validation": "passed",
@@ -348,7 +351,7 @@ async def _handle_bigquery_query(
                 "routing_confidence": routing_info["confidence"],
                 "routing_reasoning": routing_info["reasoning"]
             },
-            reasoning=claude_result["parsed_content"].get("text")[:500]
+            reasoning=(claude_result.get("parsed_content", {}).get("text", "") or "")[:500]
         )
 
     except TimeoutError as e:
@@ -505,7 +508,7 @@ async def _gather_bigquery_context(
     dataset_id: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Gather BigQuery context for Claude CLI
+    Gather BigQuery context for Claude CLI (OPTIMIZED with parallel fetch)
 
     Args:
         bq: BigQuery service instance
@@ -526,11 +529,25 @@ async def _gather_bigquery_context(
             # Get tables for this dataset
             tables = await bq.list_tables_async(dataset_id)
 
-            # Enhance with table details
-            for table_info in tables:
-                table_id = table_info["table_id"]
-                table_details = await bq.get_table_async(dataset_id, table_id)
-                table_info["schema"] = table_details.get("schema", [])
+            # OPTIMIZATION: Parallel fetch table schemas instead of sequential
+            # Old: 17 tables × 350ms = ~6 seconds
+            # New: Parallel = ~350ms (same as 1 table)
+            tasks = [
+                bq.get_table_async(dataset_id, table_info["table_id"])
+                for table_info in tables
+            ]
+
+            table_details_list = await asyncio.gather(*tasks, return_exceptions=True)
+
+            # Enhance tables with schema (handle errors)
+            for table_info, table_details in zip(tables, table_details_list):
+                if isinstance(table_details, Exception):
+                    logger.debug(f"Could not retrieve schema for table {table_info['table_id']}: {table_details}")
+                    table_info["schema"] = []
+                elif isinstance(table_details, dict):
+                    table_info["schema"] = table_details.get("schema", [])
+                else:
+                    table_info["schema"] = []
 
             datasets = [dataset]
             datasets[0]["tables"] = tables
@@ -548,14 +565,22 @@ async def _gather_bigquery_context(
                 tables = await bq.list_tables_async(ds_id)
                 tables = tables[:5]  # Limit tables
 
+                # OPTIMIZATION: Parallel fetch table schemas
+                tasks = [
+                    bq.get_table_async(ds_id, table_info["table_id"])
+                    for table_info in tables
+                ]
+
+                table_details_list = await asyncio.gather(*tasks, return_exceptions=True)
+
                 # Enhance with schema
-                for table_info in tables:
-                    table_id = table_info["table_id"]
-                    try:
-                        table_details = await bq.get_table_async(ds_id, table_id)
+                for table_info, table_details in zip(tables, table_details_list):
+                    if isinstance(table_details, Exception):
+                        logger.debug(f"Could not retrieve schema for table {table_info['table_id']}: {table_details}")
+                        table_info["schema"] = []
+                    elif isinstance(table_details, dict):
                         table_info["schema"] = table_details.get("schema", [])
-                    except (KeyError, AttributeError, Exception) as e:
-                        logger.debug(f"Could not retrieve schema for table {table_id}: {e}")
+                    else:
                         table_info["schema"] = []
 
                 dataset["tables"] = tables

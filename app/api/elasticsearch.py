@@ -252,7 +252,7 @@ async def search(request: SearchRequest):
             size=request.size,
             from_=request.from_,
             sort=request.sort,
-            _source=request._source
+            _source=request.source_fields
         )
 
         hits = []

@@ -184,7 +184,7 @@ class ElasticsearchService:
         """
         cmd = self._build_curl_command(
             endpoint="/_cat/indices",
-            query_params={"format": "json"}
+            query_params={"format": "json", "h": "index,health,status,docs.count,store.size,pri.store.size"}
         )
         return await self._execute_curl_async(cmd)
 

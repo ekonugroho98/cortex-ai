@@ -12,7 +12,7 @@ class SearchRequest(BaseModel):
     size: int = Field(10, ge=1, le=10000, description="Number of results to return")
     from_: int = Field(0, ge=0, description="Starting offset", alias="from")
     sort: Optional[List[str]] = Field(None, description="Sort fields (e.g., ['@timestamp:desc'])")
-    _source: Optional[List[str]] = Field(None, description="Fields to return")
+    source_fields: Optional[List[str]] = Field(None, description="Fields to return", alias="_source")
 
     class Config:
         populate_by_name = True

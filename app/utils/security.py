@@ -382,8 +382,7 @@ class AuditLogger:
             "row_count": row_count,
             "bytes_processed": bytes_processed,
             "success": success,
-            "error": error,
-            "timestamp": logger._core.extra["timestamp"] if hasattr(logger, '_core') else None
+            "error": error
         }
 
         if success:

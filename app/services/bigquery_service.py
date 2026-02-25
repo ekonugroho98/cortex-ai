@@ -323,6 +323,19 @@ class BigQueryService:
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(None, self.list_datasets)
 
+    async def get_dataset_async(self, dataset_id: str) -> Dict[str, Any]:
+        """
+        Async version of get_dataset
+
+        Args:
+            dataset_id: Dataset ID
+
+        Returns:
+            Dataset information with metadata
+        """
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(None, self.get_dataset, dataset_id)
+
     async def list_tables_async(self, dataset_id: str) -> List[Dict[str, Any]]:
         """
         Async version of list_tables

@@ -26,7 +26,12 @@ class DataSourceRouter:
         "logs", "error", "exception", "stack trace", "search", "text",
         "message", "timestamp", "level", "warn", "debug", "info",
         "elasticsearch", "index", "document", "hit", "aggregation",
-        "recent", "last hour", "today", "yesterday"
+        "recent", "last hour", "today", "yesterday",
+        # Investigation/issue keywords
+        "issue", "investigation", "investigate", "what happened",
+        "order", "transaction", "payment", "charge", "failed", "failure",
+        "order_id", "order id", "transaction_id", "payment_id",
+        "check", "cek", "verifikasi", "verify", "trace", "troubleshoot"
     ]
 
     BIGQUERY_KEYWORDS = [

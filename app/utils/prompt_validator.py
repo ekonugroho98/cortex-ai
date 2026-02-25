@@ -200,15 +200,24 @@ class PromptValidator:
         """
         lower_prompt = prompt.lower()
 
-        # Must contain at least one data-related keyword
+        # Must contain at least one data-related keyword (English or Indonesian)
         data_keywords = [
+            # English
             'select', 'show', 'get', 'find', 'list', 'count', 'total',
             'users', 'orders', 'table', 'tables', 'dataset', 'data',
             'query', 'sql', 'row', 'column', 'revenue', 'sales',
-            'how many', 'how much', 'top', 'bottom', 'average', 'sum'
+            'how many', 'how much', 'top', 'bottom', 'average', 'sum',
+            'search', 'check', 'cek', 'lihat', 'tampilkan',
+            # Indonesian (common variations)
+            'cek', 'lihat', 'tampilkan', 'cari', 'jumlah', 'total',
+            'data', 'order', 'user', 'log', 'error', 'transaksi'
         ]
 
-        return any(kw in lower_prompt for kw in data_keywords)
+        # Also check if it has identifiers (for Elasticsearch context)
+        from app.utils.elasticsearch_prompt_validator import elasticsearch_prompt_validator
+        has_identifiers = len(elasticsearch_prompt_validator._find_identifiers(prompt)) > 0
+
+        return any(kw in lower_prompt for kw in data_keywords) or has_identifiers
 
     def sanitize(self, prompt: str) -> str:
         """
